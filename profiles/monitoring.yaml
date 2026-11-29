@@ -15,8 +15,11 @@ services:
     image: pedbarbosa/cgp
     container_name: cgp
     profiles: ["monitoring", "graphs", "all"]
+    environment:
+      PUID: ${PUID}
+      PGID: ${PGID}
+      TZ: ${TIMEZONE}
     volumes:
-      - /etc/localtime:/etc/localtime:ro
       - /var/lib/collectd/rrd:/var/lib/collectd/rrd:ro
     ports:
       - 8085:80
