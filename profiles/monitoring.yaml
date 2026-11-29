@@ -12,7 +12,7 @@ services:
     restart: always
 
   cgp:
-    image: pedbarbosa/cgp:python
+    image: pedbarbosa/cgp
     container_name: cgp
     profiles: ["monitoring", "graphs", "all"]
     environment:
