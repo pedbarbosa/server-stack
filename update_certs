@@ -99,9 +99,17 @@ for i in "${DEVICES[@]}"; do
         continue
     fi
 
-    if OUTPUT=$( { sudo -n scp -O "${SSH_OPTS[@]}" "$DEVICE_CERT_PATH.crt" "$i:/etc/uhttpd.crt" \
-            && sudo -n scp -O "${SSH_OPTS[@]}" "$DEVICE_CERT_PATH.key" "$i:/etc/uhttpd.key" \
-            && ssh "${SSH_OPTS[@]}" "$i" '/etc/init.d/uhttpd restart'; } 2>&1 ); then
+    # Only reading Caddy's files needs root: they are piped over this user's ssh, so
+    # root needs no SSH key or known_hosts entry for the device. Upload to .new
+    # files and rename them only once both arrived (pipefail catches a failed
+    # read), so a failure never leaves the device with an empty or mismatched pair.
+    if OUTPUT=$( { sudo -n cat "$DEVICE_CERT_PATH.crt" \
+                | ssh "${SSH_OPTS[@]}" "$i" 'cat > /etc/uhttpd.crt.new' \
+            && sudo -n cat "$DEVICE_CERT_PATH.key" \
+                | ssh "${SSH_OPTS[@]}" "$i" 'umask 077 && cat > /etc/uhttpd.key.new' \
+            && ssh "${SSH_OPTS[@]}" "$i" 'mv /etc/uhttpd.crt.new /etc/uhttpd.crt \
+                && mv /etc/uhttpd.key.new /etc/uhttpd.key \
+                && /etc/init.d/uhttpd restart'; } 2>&1 ); then
         debug "$i.$DOMAIN: Certificate updated and uhttpd service restarted."
         UPDATED+=("$i.$DOMAIN")
     else
