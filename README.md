@@ -143,6 +143,36 @@ To run it periodically, run the following to add it to your crontab:
 crontab -l | { cat; echo -e "# Certificate checker\n0 6 * * * $pwd/update_certs"; } | crontab -
 ```
 
+### Kodi: scan in files the library missed
+
+Kodi sometimes leaves a new episode out of its library for good: when its
+scraper's episode guide doesn't list the episode yet, Kodi still saves the
+show's folder hash, so later library updates skip the show. To find files
+under Kodi's sources that its database is missing, and make Kodi scan them in,
+run:
+
+```
+./kodi_rescan_missing -v
+```
+
+It clears the saved hash of each folder holding a missing file and starts one
+library update, after waiting for any running scan to finish (Kodi stops a
+running scan, rather than queueing, when asked to scan during one). It skips
+files changed in the last 30 minutes, which are left to the scan Sonarr and
+Radarr start after an import. `-n` lists the missing files without changing
+anything.
+
+If `slack-notify` is installed it reports the files that were added, and, once
+each, files still missing after 24 hours (usually a name the scraper can't
+match). It needs `docker` access to the `mariadb` container, and Kodi's web
+server (see `KODI_*` in `.env_example`).
+
+To run it periodically, run the following to add it to your crontab:
+
+```
+crontab -l | { cat; echo -e "# Kodi library check\n15 * * * * $pwd/kodi_rescan_missing"; } | crontab -
+```
+
 ### Jellyfin with nvenc transcoding
 
 To use nvenc transcoding in Jellyfin, on an Ubuntu host run the following:
