@@ -20,8 +20,6 @@ setopt pipefail
 IFS=$'\n\t'
 zmodload zsh/datetime zsh/system
 
-# Where profiles/media.yaml mounts VIDEO_PATH in the kodi container
-KODI_MEDIA_ROOT=/media
 MARIADB_CONTAINER=mariadb
 # Newer files are left to the scan Sonarr and Radarr start after an import.
 # This also lets the TV scraper's cached episode guide (kept 15 minutes) expire.
@@ -89,6 +87,12 @@ VIDEO_PATH=$(get_env_var "VIDEO_PATH" "$ENV_FILE")
 # Docker Compose reads a relative path from the stack's folder
 [[ "$VIDEO_PATH" == /* ]] || VIDEO_PATH="${SCRIPT_PATH}/${VIDEO_PATH#./}"
 VIDEO_PATH=${VIDEO_PATH%/}
+
+# The path Kodi's sources use for VIDEO_PATH: by default where
+# profiles/media.yaml mounts it in the kodi container, or a share such as
+# smb://server/video when Kodi reaches the files over the network
+KODI_VIDEO_PATH=$(get_env_var "KODI_VIDEO_PATH" "$ENV_FILE")
+KODI_VIDEO_PATH=${${KODI_VIDEO_PATH:-/media}%/}
 
 KODI_JSONRPC_URL=$(get_env_var "KODI_JSONRPC_URL" "$ENV_FILE")
 KODI_JSONRPC_URL=${KODI_JSONRPC_URL:-http://localhost:8088/jsonrpc}
@@ -176,7 +180,7 @@ wait_until_idle() {
 bullets() {
     local file
     for file in "${@[1,$LIST_MAX]}"; do
-        printf '\n• %s' "${file#$KODI_MEDIA_ROOT/}"
+        printf '\n• %s' "${file#$KODI_VIDEO_PATH/}"
     done
     (( $# <= LIST_MAX )) || printf '\n…and %d more' $(( $# - LIST_MAX ))
 }
@@ -203,6 +207,8 @@ EXT_ARGS=("${EXT_ARGS[@][2,-1]}")
 
 typeset -A CTIME ROOT_OF
 TOO_NEW=0
+CHECKED=0
+OUTSIDE=()
 for source in "${SOURCES[@]}"; do
     content=${source%%$'\t'*}
     rest=${source#*$'\t'}
@@ -213,15 +219,18 @@ for source in "${SOURCES[@]}"; do
         debug "Skipping ${root}: excluded from library updates"
         continue
     fi
-    if [[ "$root" != "$KODI_MEDIA_ROOT"/* ]]; then
-        debug "Skipping ${root}: not under ${KODI_MEDIA_ROOT}, so not in VIDEO_PATH"
+    if [[ "$root" != "$KODI_VIDEO_PATH"/* ]]; then
+        debug "Skipping ${root}: not under ${KODI_VIDEO_PATH} (KODI_VIDEO_PATH), so not in VIDEO_PATH"
+        OUTSIDE+=("$root")
         continue
     fi
-    host_root="${VIDEO_PATH}${root#$KODI_MEDIA_ROOT}"
+    host_root="${VIDEO_PATH}${root#$KODI_VIDEO_PATH}"
     if [[ ! -d "$host_root" ]]; then
         FAILURES+=("${root}: Kodi's source folder isn't at '${host_root}'")
         continue
     fi
+    (( CHECKED++ ))
+    debug "Checking ${root} in ${host_root}"
 
     # Kodi's default exclusions: samples, and trailers for movies
     exclude_re='[-._ /!]sample[-._ /]'
@@ -250,6 +259,12 @@ for source in "${SOURCES[@]}"; do
     done
 done
 
+# With no source checked, every file would look present: fail instead
+if [[ $CHECKED -eq 0 && ${#OUTSIDE[@]} -gt 0 ]]; then
+    error "None of Kodi's sources (${(j:, :)OUTSIDE}) is under KODI_VIDEO_PATH (${KODI_VIDEO_PATH}): set it in '${ENV_FILE}' to the path Kodi uses for VIDEO_PATH"
+fi
+[[ $CHECKED -gt 0 ]] || error "None of Kodi's sources could be checked${FAILURES:+: ${(j:; :)FAILURES}}"
+
 print -rl -- "${(@k)CTIME}" | LC_ALL=C sort -u > "${TMP_DIR}/disk"
 kodi_files > "${TMP_DIR}/kodi" || error "Can't read Kodi's files from '${KODI_DB}'"
 MISSING=(${(f)"$(LC_ALL=C comm -23 "${TMP_DIR}/disk" "${TMP_DIR}/kodi")"})
@@ -260,7 +275,7 @@ for file in "${MISSING[@]}"; do debug "  ${file}"; done
 
 if [[ $DRY_RUN -eq 1 ]]; then
     for failure in "${FAILURES[@]}"; do printf '%s\n' "ERROR: $failure" >&2; done
-    [[ $VERBOSE -eq 1 ]] || print -rl -- "${MISSING[@]}"
+    [[ $VERBOSE -eq 1 || ${#MISSING[@]} -eq 0 ]] || print -rl -- "${MISSING[@]}"
     [[ ${#FAILURES[@]} -eq 0 ]]
     exit
 fi

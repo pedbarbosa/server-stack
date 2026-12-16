@@ -8,6 +8,7 @@ A cron-friendly zsh script (same conventions as `update_certs`: `-v`, `slack-not
 
 - **A show's hash is saved even when an episode doesn't match the episode guide** (`OnProcessSeriesFolder` logs `no match for show` at debug level and still returns `INFO_ADDED`). Later updates skip the show until its folder mtimes change. Blanking the hash is what Kodi's own `InvalidatePathHash` does.
 - **`VideoLibrary.Scan` during a scan stops that scan and drops the new request** (it runs the `UpdateLibrary` builtin, which toggles). Sonarr and Radarr send one per series back to back, so the script waits for `Library.IsScanningVideo` to be false first.
+- **Kodi's source paths aren't necessarily the container's `/media` mount**: they can be an `smb://` share of the same folder. `KODI_VIDEO_PATH` (default `/media`) is the prefix swapped for `VIDEO_PATH`, and Kodi stores `smb://` paths unencoded, so a plain prefix swap matches. If no source falls under it the script fails rather than report nothing missing.
 - `-n` is a dry run. It was tested against MariaDB and a stub JSON-RPC server, not against a live Kodi.
 
 ## patch_containers

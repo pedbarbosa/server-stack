@@ -167,6 +167,11 @@ each, files still missing after 24 hours (usually a name the scraper can't
 match). It needs `docker` access to the `mariadb` container, and Kodi's web
 server (see `KODI_*` in `.env_example`).
 
+It maps Kodi's source paths to `VIDEO_PATH` by replacing `KODI_VIDEO_PATH`,
+the path Kodi uses for that folder. It defaults to `/media`, where the `kodi`
+container mounts it. If Kodi's sources are a network share instead (say
+`smb://server/video/TV/`), set `KODI_VIDEO_PATH=smb://server/video`.
+
 To run it periodically, run the following to add it to your crontab:
 
 ```
