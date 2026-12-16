@@ -96,8 +96,11 @@ KODI_VIDEO_PATH=${${KODI_VIDEO_PATH:-/media}%/}
 
 KODI_JSONRPC_URL=$(get_env_var "KODI_JSONRPC_URL" "$ENV_FILE")
 KODI_JSONRPC_URL=${KODI_JSONRPC_URL:-http://localhost:8088/jsonrpc}
+# Kodi's web server login, kodi/kodi unless set
 KODI_WEB_USER=$(get_env_var "KODI_WEB_USER" "$ENV_FILE")
+KODI_WEB_USER=${KODI_WEB_USER:-kodi}
 KODI_WEB_PASSWORD=$(get_env_var "KODI_WEB_PASSWORD" "$ENV_FILE")
+KODI_WEB_PASSWORD=${KODI_WEB_PASSWORD:-kodi}
 
 # One run at a time: a scan can outlast the gap between cron runs
 mkdir -p "$STATE_DIR" && : >> "${STATE_DIR}/lock" || error "Can't create '${STATE_DIR}/lock'"
@@ -185,6 +188,33 @@ bullets() {
     (( $# <= LIST_MAX )) || printf '\n…and %d more' $(( $# - LIST_MAX ))
 }
 
+# Succeeds for files left out on purpose, as scrapers often have no details for
+# them: anything in an "Extras" folder below a show's or movie's own folder (a
+# show can itself be called "Extras"), and TV specials: season 0 or episode 0,
+# by the file's name (S00E01, 0x01) or its folder (Season 0, Specials).
+# $1: file, $2: its source's root, $3: the source's content
+is_extra_or_special() {
+    local file=$1 root=$2 content=$3 dir name season episode
+    local -a dirs=(${(s:/:)${file#$root}})
+    # The folders between the show's or movie's own folder and the file
+    dirs=("${(@)dirs[2,-2]}")
+    for dir in "${dirs[@]}"; do
+        [[ "${dir:l}" == extras ]] && return 0
+    done
+    [[ "$content" == tvshows ]] || return 1
+    for dir in "${dirs[@]}"; do
+        [[ "${dir:l}" =~ '^(season[ ._-]*0+|specials)$' ]] && return 0
+    done
+    name=${file:t:l}
+    if [[ "$name" =~ '(^|[^a-z0-9])s([0-9]{1,3})[ ._-]*e([0-9]{1,4})' ]] \
+        || [[ "$name" =~ '(^|[^a-z0-9])([0-9]{1,2})x([0-9]{1,3})([^a-z0-9]|$)' ]]; then
+        season=$match[2]
+        episode=$match[3]
+        (( season == 0 || episode == 0 )) && return 0
+    fi
+    return 1
+}
+
 FAILURES=()
 
 # Kodi's video database is the newest MyVideos<schema>
@@ -207,6 +237,7 @@ EXT_ARGS=("${EXT_ARGS[@][2,-1]}")
 
 typeset -A CTIME ROOT_OF
 TOO_NEW=0
+IGNORED=0
 CHECKED=0
 OUTSIDE=()
 for source in "${SOURCES[@]}"; do
@@ -250,6 +281,10 @@ for source in "${SOURCES[@]}"; do
             [[ "$file" == "$prefix"* ]] && { skip=1; break; }
         done
         (( skip )) && continue
+        if is_extra_or_special "$file" "$root" "$content"; then
+            (( IGNORED++ ))
+            continue
+        fi
         if (( EPOCHSECONDS - ctime < MIN_AGE_MINUTES * 60 )); then
             (( TOO_NEW++ ))
             continue
@@ -269,7 +304,7 @@ print -rl -- "${(@k)CTIME}" | LC_ALL=C sort -u > "${TMP_DIR}/disk"
 kodi_files > "${TMP_DIR}/kodi" || error "Can't read Kodi's files from '${KODI_DB}'"
 MISSING=(${(f)"$(LC_ALL=C comm -23 "${TMP_DIR}/disk" "${TMP_DIR}/kodi")"})
 
-debug "Files on disk: ${#CTIME[@]} (and ${TOO_NEW} newer than ${MIN_AGE_MINUTES} minutes, left for now)"
+debug "Files on disk: ${#CTIME[@]} (and ${TOO_NEW} newer than ${MIN_AGE_MINUTES} minutes, left for now; ${IGNORED} extras and specials ignored)"
 debug "Missing from Kodi's library: ${#MISSING[@]}"
 for file in "${MISSING[@]}"; do debug "  ${file}"; done
 

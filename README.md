@@ -159,13 +159,20 @@ It clears the saved hash of each folder holding a missing file and starts one
 library update, after waiting for any running scan to finish (Kodi stops a
 running scan, rather than queueing, when asked to scan during one). It skips
 files changed in the last 30 minutes, which are left to the scan Sonarr and
-Radarr start after an import. `-n` lists the missing files without changing
-anything.
+Radarr start after an import. It also ignores files that scrapers often have
+no details for:
+- **Extras folders:** anything in an `Extras` folder below a show's or movie's
+  own folder. A show called "Extras" is still checked.
+- **TV specials:** season 0 or episode 0, judged from the file name (`S00E01`,
+  `0x01`, `S03E00`, `13x00`) or the folder (`Season 0`, `Season 00`,
+  `Specials`).
+
+`-n` lists the missing files without changing anything.
 
 If `slack-notify` is installed it reports the files that were added, and, once
 each, files still missing after 24 hours (usually a name the scraper can't
 match). It needs `docker` access to the `mariadb` container, and Kodi's web
-server (see `KODI_*` in `.env_example`).
+server (see `KODI_*` in `.env_example`; the login defaults to `kodi`/`kodi`).
 
 It maps Kodi's source paths to `VIDEO_PATH` by replacing `KODI_VIDEO_PATH`,
 the path Kodi uses for that folder. It defaults to `/media`, where the `kodi`
