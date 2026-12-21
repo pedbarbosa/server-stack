@@ -2,16 +2,12 @@
 
 A Docker Compose monolith for a homelab: 30+ containers across networking, media, monitoring, and home-automation profiles.
 
-## kodi_rescan_missing
+## Kodi library check
 
-A cron-friendly zsh script (same conventions as `update_certs`: `-v`, `slack-notify`, `.env` via `get_env_var`) that finds files under Kodi's sources missing from its MariaDB database (`MyVideos<n>`), blanks `path.strHash` for their folders and starts one `VideoLibrary.Scan`. Why it exists, from Kodi 21 (Omega) source, still true on master:
-
-- **A show's hash is saved even when an episode doesn't match the episode guide** (`OnProcessSeriesFolder` logs `no match for show` at debug level and still returns `INFO_ADDED`). Later updates skip the show until its folder mtimes change. Blanking the hash is what Kodi's own `InvalidatePathHash` does.
-- **`VideoLibrary.Scan` during a scan stops that scan and drops the new request** (it runs the `UpdateLibrary` builtin, which toggles). Sonarr and Radarr send one per series back to back, so the script waits for `Library.IsScanningVideo` to be false first.
-- **Kodi's source paths aren't necessarily the container's `/media` mount**: they can be an `smb://` share of the same folder. `KODI_VIDEO_PATH` (default `/media`) is the prefix swapped for `VIDEO_PATH`, and Kodi stores `smb://` paths unencoded, so a plain prefix swap matches. If no source falls under it the script fails rather than report nothing missing.
-- **Extras and specials are ignored on purpose** (`is_extra_or_special`): files in an `Extras` folder below the show's or movie's own folder (there's a real show called "Extras", so the show folder itself never counts), and TV season 0 or episode 0, by file name (`S00E01`, `[0x01]`, `[13x00]`) or by folder (`Season 0`, `Season 00`, `Specials`). Scrapers often have no details for these.
-- Kodi's web server login defaults to `kodi`/`kodi` when `KODI_WEB_USER`/`KODI_WEB_PASSWORD` aren't set.
-- `-n` is a dry run. It was tested against MariaDB and a stub JSON-RPC server, not against a live Kodi.
+`kodi-rescan-missing`, which scans in files Kodi's library missed, moved to the
+ansible repo (`ubuntu/files/bin/`, notes in its `CLAUDE.md`). It still reads
+`VIDEO_PATH` and the `KODI_*` variables from this stack's `.env`, so keep their
+names and `.env_example` comments in step with it.
 
 ## patch_containers
 

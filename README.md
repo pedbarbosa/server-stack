@@ -147,43 +147,11 @@ crontab -l | { cat; echo -e "# Certificate checker\n0 6 * * * $pwd/update_certs"
 
 Kodi sometimes leaves a new episode out of its library for good: when its
 scraper's episode guide doesn't list the episode yet, Kodi still saves the
-show's folder hash, so later library updates skip the show. To find files
-under Kodi's sources that its database is missing, and make Kodi scan them in,
-run:
-
-```
-./kodi_rescan_missing -v
-```
-
-It clears the saved hash of each folder holding a missing file and starts one
-library update, after waiting for any running scan to finish (Kodi stops a
-running scan, rather than queueing, when asked to scan during one). It skips
-files changed in the last 30 minutes, which are left to the scan Sonarr and
-Radarr start after an import. It also ignores files that scrapers often have
-no details for:
-- **Extras folders:** anything in an `Extras` folder below a show's or movie's
-  own folder. A show called "Extras" is still checked.
-- **TV specials:** season 0 or episode 0, judged from the file name (`S00E01`,
-  `0x01`, `S03E00`, `13x00`) or the folder (`Season 0`, `Season 00`,
-  `Specials`).
-
-`-n` lists the missing files without changing anything.
-
-If `slack-notify` is installed it reports the files that were added, and, once
-each, files still missing after 24 hours (usually a name the scraper can't
-match). It needs `docker` access to the `mariadb` container, and Kodi's web
-server (see `KODI_*` in `.env_example`; the login defaults to `kodi`/`kodi`).
-
-It maps Kodi's source paths to `VIDEO_PATH` by replacing `KODI_VIDEO_PATH`,
-the path Kodi uses for that folder. It defaults to `/media`, where the `kodi`
-container mounts it. If Kodi's sources are a network share instead (say
-`smb://server/video/TV/`), set `KODI_VIDEO_PATH=smb://server/video`.
-
-To run it periodically, run the following to add it to your crontab:
-
-```
-crontab -l | { cat; echo -e "# Kodi library check\n15 * * * * $pwd/kodi_rescan_missing"; } | crontab -
-```
+show's folder hash, so later library updates skip the show.
+`kodi-rescan-missing`, in the [ansible](https://github.com/pedbarbosa/ansible)
+repo (`ubuntu/files/bin/`), finds those files and makes Kodi scan them in. Its
+playbook installs it in `~/bin` and runs it hourly. It reads `VIDEO_PATH` and
+the `KODI_*` settings from this stack's `.env` (see `.env_example`).
 
 ### Jellyfin with nvenc transcoding
 
